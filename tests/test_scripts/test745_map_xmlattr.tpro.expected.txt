@@ -1,0 +1,4 @@
+﻿<input hx-get="/people" hx-trigger="input changed delay:300ms, search" data-n="3" data-f="1.5" novalidate>
+<div hx-post="value1.1" data-int="1" title="&lt;b&gt;&amp;&#39;x&#39;&lt;/b&gt;"></div>
+<p>&lt;b&gt;&amp;&#39;x&#39;&lt;/b&gt;</p>
+<li data-i="0"></li><li data-i="1"></li>

@@ -1,9 +1,12 @@
 {{import "../../lib/forms_bootstrap5.tpro" as f}}
+{{set formattrs := {"data-x": 1, "hx-target": "#out"}}}
+{{set taattrs := {"data-a": 1}}}
+{{set subattrs := {"formnovalidate": true}}}
 {{set formModel := obj}}
-{{call f.form("/save", attrs="data-x=1 hx-target=#out")}}
+{{call f.form("/save", attrs=formattrs)}}
 {{>f.input("Prop1", label="Prop 1", required=true, maxlength=20)}}
 {{>f.input("PropInt", label="Int", type="number", readonly=true, placeholder="0", class="w-25")}}
-{{>f.textarea("Prop3", label="Notes", rows=2, class="big", attrs="data-a=1")}}
+{{>f.textarea("Prop3", label="Notes", rows=2, class="big", attrs=taattrs)}}
 {{>f.select("Prop2", objects, label="Choose", valueprop="Prop2", textprop="Prop1", empty="-- none --")}}
 {{set person := jsonarray|first}}
 {{>f.select("first_name", jsonarray, valueprop="first_name", textprop="last_name", model=person)}}
@@ -13,7 +16,7 @@
 {{>f.input("Missing", model=nothing)}}
 {{call f.actions()}}
 {{>f.submit("Save")}}
-{{>f.submit(class="btn-secondary", attrs="formnovalidate")}}
+{{>f.submit(class="btn-secondary", attrs=subattrs)}}
 {{endcall}}
 {{endcall}}
 {{>f.auto(customer)}}

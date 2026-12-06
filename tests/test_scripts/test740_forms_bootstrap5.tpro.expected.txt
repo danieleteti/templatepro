@@ -1,4 +1,4 @@
-﻿<form action="/save" method="post" data-x=1 hx-target=#out>
+﻿<form action="/save" method="post" data-x="1" hx-target="#out">
 <div class="mb-3">
 <label for="Prop1" class="form-label">Prop 1</label>
 <input type="text" class="form-control" id="Prop1" name="Prop1" value="value1.1" required maxlength="20">
@@ -9,7 +9,7 @@
 </div>
 <div class="mb-3">
 <label for="Prop3" class="form-label">Notes</label>
-<textarea class="form-control big" id="Prop3" name="Prop3" rows="2" data-a=1>value3.1</textarea>
+<textarea class="form-control big" id="Prop3" name="Prop3" rows="2" data-a="1">value3.1</textarea>
 </div>
 <div class="mb-3">
 <label for="Prop2" class="form-label">Choose</label>

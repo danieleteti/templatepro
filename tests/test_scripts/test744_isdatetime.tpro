@@ -1,0 +1,7 @@
+{{set typed := "2022-13-45"}}
+{{set iso := "2024-08-20T10:20:00"}}
+{{if iso|isdatetime}}iso: date{{else}}iso: not a date{{endif}}
+{{if typed|isdatetime}}bad: date{{else}}bad: not a date{{endif}}
+{{if dataitemnullable.NullDate|isdatetime}}NullDate: date{{else}}NullDate: not a date{{endif}}
+{{if obj.PropInt|isdatetime}}PropInt: date{{else}}PropInt: not a date{{endif}}
+{{if missing|isdatetime}}missing: date{{else}}missing: not a date{{endif}}

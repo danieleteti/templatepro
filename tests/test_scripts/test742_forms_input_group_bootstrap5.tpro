@@ -1,0 +1,11 @@
+{{import "../../lib/forms_bootstrap5.tpro" as f}}
+{{set hx := {"hx-get": "/people", "autocomplete": "off"}}}
+{{set formModel := obj}}
+{{>f.input("Prop1", label="Search", type="search", labelclass="visually-hidden", wrapclass="search", prepend="<svg class='icon' aria-hidden='true'><use href='#i-search'/></svg>", attrs=hx)}}
+{{>f.input("PropInt", label="Amount", type="number", append="EUR")}}
+{{>f.input("Prop2", prepend="@", append=".com")}}
+{{>f.input("Prop1", label="Name", prepend="#", errors=obj)}}
+{{>f.input("Prop1", label="Plain", errors=obj)}}
+{{>f.input("Prop1", label="Posted date", type="date")}}
+{{>f.input("Prop1", label="Posted time", type="time")}}
+{{>f.input("Prop1", label="Posted datetime", type="datetime-local")}}

@@ -2603,6 +2603,312 @@ begin
   WriteLn('TestListOfSimpleValues'.PadRight(45) + ' : OK');
 end;
 
+procedure TestMapLiteralAndXmlAttrErrors;
+// errors of the map literal are compile errors; errors of xmlattr are render errors
+
+  procedure AssertCompileFails(const aTemplate, aExpected: string);
+  var
+    lRaised: Boolean;
+  begin
+    lRaised := False;
+    try
+      CompileStr(aTemplate);
+    except
+      on E: Exception do
+      begin
+        lRaised := True;
+        Assert(E.Message.Contains(aExpected), aTemplate + ': wrong message: ' + E.Message);
+      end;
+    end;
+    Assert(lRaised, 'expected a compile error for: ' + aTemplate);
+  end;
+
+  procedure AssertRenderFails(const aTemplate, aExpected: string);
+  var
+    lTemplate: ITProCompiledTemplate;
+    lRaised: Boolean;
+  begin
+    lTemplate := CompileStr(aTemplate);
+    lRaised := False;
+    try
+      lTemplate.Render;
+    except
+      on E: Exception do
+      begin
+        lRaised := True;
+        Assert(E.Message.Contains(aExpected), aTemplate + ': wrong message: ' + E.Message);
+      end;
+    end;
+    Assert(lRaised, 'expected a render error for: ' + aTemplate);
+  end;
+
+begin
+  AssertCompileFails('{{set m := {"a" "b"}}}', 'Expected ":" after the map key "a"');
+  AssertCompileFails('{{set m := {a: "b"}}}', 'Expected a string key in the map');
+  AssertCompileFails('{{set m := {"a": "b" "c": 1}}}', 'Expected "," or "}" in the map');
+  AssertCompileFails('{{set m := {"a": }}}', 'Expected a value for the map key "a"');
+  AssertCompileFails('{{set m := {"a": -}}}', 'Invalid number "-" for the map key "a"');
+  AssertCompileFails('{{set m := {"a": 1.2.3}}}', 'Invalid number "1.2.3" for the map key "a"');
+  AssertCompileFails('{{set m := {"a": 99999999999999999999}}}', 'Invalid number "99999999999999999999"');
+  // the values are literals or variables: the map is flat and a value takes no filter
+  AssertCompileFails('{{set m := {"a": {"b": 1}}}}', 'Expected a value for the map key "a"');
+  AssertCompileFails('{{set m := {"a": x|upper}}}', 'Expected "," or "}" in the map');
+  // the lines of a map spread over several lines are counted
+  AssertCompileFails('{{set m := {'#10'"a": 1,'#13#10'"b": 2'#10'}}}'#10'{{endif}}', 'at line 5');
+  // and so are the lines inside a quoted string
+  AssertCompileFails('{{set s := "a'#10'b"}}'#10'{{endif}}', 'at line 3');
+  AssertCompileFails('{{set s := "a'#13'b"}}'#10'{{endif}}', 'at line 3');
+  // Jinja (3.1.4) rejects keys with blanks, / > =; quotes and < would break the tag too
+  AssertRenderFails('{{set m := {"a b": "x"}}}<p{{:m|xmlattr}}>', 'invalid attribute name "a b"');
+  AssertRenderFails('{{set m := {"a=b": "x"}}}<p{{:m|xmlattr}}>', 'invalid attribute name "a=b"');
+  AssertRenderFails('{{set m := {"a>": "x"}}}<p{{:m|xmlattr}}>', 'invalid attribute name "a>"');
+  AssertRenderFails('{{set m := {"": "x"}}}<p{{:m|xmlattr}}>', 'empty attribute name');
+  // a string is not a map any more: no raw attributes
+  AssertRenderFails('{{set s := "hx-get=/x"}}<p{{:s|xmlattr}}>', 'xmlattr expects a map');
+  WriteLn('TestMapLiteralAndXmlAttrErrors'.PadRight(45) + ' : OK');
+end;
+
+procedure TestISOStringWithZoneIsShownInLocalTime;
+// "Z" and "+hh:mm" are converted to the local time of the machine: the expected value depends on
+// the time zone, so it is computed here instead of being written in a script expected file
+var
+  lTemplate: ITProCompiledTemplate;
+  lExpected: string;
+begin
+  lTemplate := CompileStr('{{:d|datetimetostr,"yyyy-mm-dd hh:nn:ss"}}');
+  lTemplate.SetData('d', '2025-12-30T14:23:08.281Z');
+  lExpected := FormatDateTime('yyyy-mm-dd hh:nn:ss',
+    TTimeZone.Local.ToLocalTime(EncodeDateTime(2025, 12, 30, 14, 23, 8, 281)));
+  Assert(lTemplate.Render = lExpected, 'Z: ' + lTemplate.Render + ' <> ' + lExpected);
+  lTemplate.SetData('d', '2025-12-30T14:23:08.281+01:00');
+  lExpected := FormatDateTime('yyyy-mm-dd hh:nn:ss',
+    TTimeZone.Local.ToLocalTime(EncodeDateTime(2025, 12, 30, 13, 23, 8, 281)));
+  Assert(lTemplate.Render = lExpected, '+01:00: ' + lTemplate.Render + ' <> ' + lExpected);
+  // without a zone the time is taken as is
+  lTemplate.SetData('d', '2025-12-30T14:23:08');
+  Assert(lTemplate.Render = '2025-12-30 14:23:08', 'no zone: ' + lTemplate.Render);
+  WriteLn('TestISOStringWithZoneIsShownInLocalTime'.PadRight(45) + ' : OK');
+end;
+
+procedure TestMapLiteralInLoop;
+// a map literal in a loop is one object per set statement, refilled on each run (not one per
+// iteration); its values are read before the refill, so it can refer to its own previous content
+var
+  lTemplate: ITProCompiledTemplate;
+  lOutput: string;
+  lParts: TArray<string>;
+  I: Integer;
+  lTree: TJsonObject;
+begin
+  lTemplate := CompileStr('{{for i in range(1, 4)}}{{set m := {"prev": m.cur, "cur": i}}}' +
+    '{{:m.prev}}-{{:m.cur}}@{{:m|objid}} {{endfor}}');
+  lTemplate.AddFilter('objid',
+    function(const aValue: TValue; const aParameters: TArray<TFilterParameter>): TValue
+    begin
+      Result := IntToHex(NativeInt(aValue.AsObject), 16);
+    end);
+  lOutput := lTemplate.Render.Trim;
+  lParts := lOutput.Split([' ']);
+  Assert(Length(lParts) = 3, 'three iterations: ' + lOutput);
+  Assert(lParts[0].StartsWith('-1@') and lParts[1].StartsWith('1-2@') and lParts[2].StartsWith('2-3@'),
+    'the values are read before the refill: ' + lOutput);
+  for I := 1 to 2 do
+    Assert(lParts[I].Split(['@'])[1] = lParts[0].Split(['@'])[1], 'one object for all the iterations: ' + lOutput);
+  // a recursive macro: every level has its own map, the inner call does not overwrite the outer one
+  lTree := TJsonObject.Parse('{"id":1,"kids":[{"id":2,"kids":[{"id":3,"kids":[]}]}]}') as TJsonObject;
+  try
+    lTemplate := CompileStr('{{macro node(x)}}{{set m := {"id": x.id}}}{{for k in x.kids}}{{>node(k)}}{{endfor}}' +
+      '[{{:m.id}}]{{endmacro}}{{>node(tree)}}');
+    lTemplate.SetData('tree', lTree);
+    lOutput := lTemplate.Render.Trim;
+    Assert(lOutput = '[3][2][1]', 'recursive macro: ' + lOutput);
+  finally
+    lTree.Free;
+  end;
+  // two set statements with the same text are two objects
+  lTemplate := CompileStr('{{set a := {"x": n}}}{{set k := 2}}{{set b := {"x": k}}}{{:a.x}}{{:b.x}}');
+  lTemplate.SetData('n', 1);
+  lOutput := lTemplate.Render;
+  Assert(lOutput = '12', 'two map literals do not share an object: ' + lOutput);
+  // a second Render starts from scratch
+  lOutput := lTemplate.Render;
+  Assert(lOutput = '12', 'second render: ' + lOutput);
+  WriteLn('TestMapLiteralInLoop'.PadRight(45) + ' : OK');
+end;
+
+procedure TestXmlAttrMapsAndFormDates;
+// review fixes: TStrings lines without "=", floats in a map literal, dates held as strings and the
+// time separator of the locale in the forms library
+var
+  lTemplate: ITProCompiledTemplate;
+  lStrings: TStringList;
+  lCompiler: TTProCompiler;
+  lSaved: TFormatSettings;
+  lOutput: string;
+  lTVDict: TDictionary<string, TValue>;
+  lSDict: TDictionary<string, string>;
+begin
+  // a TStrings line without "=" is a bare attribute; a blank line is skipped
+  lStrings := TStringList.Create;
+  try
+    lStrings.Add('required');
+    lStrings.Add('');
+    lStrings.Add('data-x=1');
+    lTemplate := CompileStr('<p{{:m|xmlattr}}>');
+    lTemplate.SetData('m', lStrings);
+    AssertRendersAs(lTemplate, '<p required data-x="1">', 'xmlattr on a TStrings');
+    lTemplate := nil;
+  finally
+    lStrings.Free;
+  end;
+
+  // a TDictionary has no order: its attributes come out sorted by name, the same on every render
+  lSDict := TDictionary<string, string>.Create;
+  try
+    for lOutput in ['zeta', 'alpha', 'mid', 'beta', 'omega', 'gamma'] do
+      lSDict.Add('data-' + lOutput, lOutput);
+    lTemplate := CompileStr('<p{{:m|xmlattr}}>');
+    lTemplate.SetData('m', lSDict);
+    lOutput := lTemplate.Render;
+    Assert(lOutput = '<p data-alpha="alpha" data-beta="beta" data-gamma="gamma" data-mid="mid" data-omega="omega" data-zeta="zeta">',
+      'xmlattr on a TDictionary, sorted: ' + lOutput);
+    lTemplate := nil;
+  finally
+    lSDict.Free;
+  end;
+
+  // a TDictionary<string, TValue>, a common model for templates, is a map too
+  lTVDict := TDictionary<string, TValue>.Create;
+  try
+    lTVDict.Add('data-n', 3);
+    lTVDict.Add('checked', True);
+    lTVDict.Add('hidden', False);
+    lTemplate := CompileStr('<p{{:m|xmlattr}}>');
+    lTemplate.SetData('m', lTVDict);
+    lOutput := lTemplate.Render;
+    Assert(lOutput.Contains(' data-n="3"') and lOutput.Contains(' checked') and not lOutput.Contains('hidden'),
+      'xmlattr on a TDictionary<string, TValue>: ' + lOutput);
+    lTemplate := nil;
+  finally
+    lTVDict.Free;
+  end;
+
+  // a float read from a variable stays a number: no locale decimal separator in the attribute
+  lTemplate := CompileStr('{{set m := {"data-f": fl}}}<p{{:m|xmlattr}}>');
+  lTemplate.FormatSettings.DecimalSeparator := ',';
+  lTemplate.SetData('fl', 1.5);
+  AssertRendersAs(lTemplate, '<p data-f="1.5">', 'float variable in a map');
+  lTemplate := nil;
+
+  // the forms library: dates held as ISO strings (a JSON or dictionary model) are formatted, other
+  // strings are shown as posted; hh:nn does not depend on the time separator of the locale
+  lSaved := FormatSettings;
+  FormatSettings.TimeSeparator := '.';
+  try
+    lCompiler := TTProCompiler.Create;
+    try
+      lCompiler.OnGetIncludedTemplate := MapResolver(['forms.tpro', TFile.ReadAllText('..\..\lib\forms_html.tpro')]);
+      lTemplate := lCompiler.Compile(
+        '{{import "forms.tpro" as f}}'#10 +
+        '{{set m := {"d": "2024-08-20T10:20:00", "t": "2024-08-20T09:30:00", "bad": "bad", "tt": tt}}}'#10 +
+        '{{>f.input("d", type="date", model=m)}}'#10 +
+        '{{>f.input("d", type="datetime-local", model=m)}}'#10 +
+        '{{>f.input("t", type="time", model=m)}}'#10 +
+        '{{>f.input("bad", type="date", model=m)}}'#10 +
+        '{{>f.input("tt", type="time", model=m)}}'#10 +
+        '{{>f.input("tv", type="time", model=obj)}}'#10);
+    finally
+      lCompiler.Free;
+    end;
+    lTemplate.SetData('tt', '09:45');
+    lTemplate.SetData('obj', TValue.Empty);
+    lOutput := lTemplate.Render;
+    Assert(lOutput.Contains('value="2024-08-20"'), 'ISO string on a date input: ' + lOutput);
+    Assert(lOutput.Contains('value="2024-08-20T10:20"'), 'ISO string on a datetime-local input: ' + lOutput);
+    Assert(lOutput.Contains('value="09:30"'), 'ISO string on a time input, locale separator ".": ' + lOutput);
+    Assert(lOutput.Contains('value="bad"'), 'a string that is not a date is shown as posted: ' + lOutput);
+    Assert(lOutput.Contains('value="09:45"'), 'a posted time is shown as posted: ' + lOutput);
+    lTemplate := nil;
+  finally
+    FormatSettings := lSaved;
+  end;
+  WriteLn('TestXmlAttrMapsAndFormDates'.PadRight(45) + ' : OK');
+end;
+
+procedure TestMapLiteralLifecycle;
+// a map literal keeps working around what surrounds it: a render that failed, the compiled template
+// written and read back, a static include, an inherited block
+var
+  lTemplate, lLoaded: ITProCompiledTemplate;
+  lCompiler: TTProCompiler;
+begin
+  // a render that fails halfway leaves nothing behind: the next one starts from scratch
+  lTemplate := CompileStr('{{set m := {"a": 1}}}{{if bad}}{{:s|xmlattr}}{{endif}}[{{:m.a}}]');
+  lTemplate.SetData('s', 'not a map');
+  lTemplate.SetData('bad', True);
+  AssertRenderRaises(lTemplate, 'xmlattr expects a map', 'failed render with a map');
+  lTemplate.SetData('bad', False);
+  AssertRendersAs(lTemplate, '[1]', 'render after a failed one');
+
+  // the compiled template written and read back renders the same
+  lTemplate := CompileStr('{{set m := {"k": "v", "n": 2, "f": 1.5, "b": true, "z": null}}}{{:m|xmlattr}}');
+  lLoaded := TTProCompiledTemplate.CreateFromBytes(lTemplate.SaveToBytes);
+  AssertRendersAs(lTemplate, ' k="v" n="2" f="1.5" b', 'map literal before saving');
+  AssertRendersAs(lLoaded, ' k="v" n="2" f="1.5" b', 'map literal after SaveToBytes / CreateFromBytes');
+
+  // a static include and an inherited block
+  lCompiler := TTProCompiler.Create;
+  try
+    lCompiler.OnGetIncludedTemplate := MapResolver(['part.tpro', '{{set m := {"a": 7}}}',
+      'layout.tpro', 'L[{{block "c"}}x{{endblock}}]']);
+    lTemplate := lCompiler.Compile('{{include "part.tpro"}}[{{:m.a}}]');
+    AssertRendersAs(lTemplate, '[7]', 'map literal in a static include');
+    lTemplate := lCompiler.Compile('{{extends "layout.tpro"}}{{block "c"}}{{set m := {"a": 9}}}{{:m.a}}{{endblock}}');
+    AssertRendersAs(lTemplate, 'L[9]', 'map literal in an inherited block');
+  finally
+    lCompiler.Free;
+  end;
+
+  // one object per set statement (not per iteration): a variable that kept the map from an earlier
+  // iteration sees the content of the last one. Jinja would print 0: this is a documented limit
+  lTemplate := CompileStr('{{for i in range(3)}}{{set r := {"n": i}}}{{if i|eq,0}}{{set first := r}}{{endif}}{{endfor}}{{:first.n}}');
+  AssertRendersAs(lTemplate, '2', 'a map kept from an earlier iteration is refilled');
+  WriteLn('TestMapLiteralLifecycle'.PadRight(45) + ' : OK');
+end;
+
+procedure TestIsDateTimeValues;
+// isdatetime: date and time values and ISO 8601 strings of a date that exists; nothing else
+var
+  lTemplate: ITProCompiledTemplate;
+  lText: string;
+begin
+  lTemplate := CompileStr('{{if v|isdatetime}}Y{{else}}n{{endif}}');
+  lTemplate.SetData('v', TValue.From<TDateTime>(Now));
+  AssertRendersAs(lTemplate, 'Y', 'TDateTime');
+  lTemplate.SetData('v', TValue.From<TDate>(Date));
+  AssertRendersAs(lTemplate, 'Y', 'TDate');
+  lTemplate.SetData('v', TValue.From<TTime>(Time));
+  AssertRendersAs(lTemplate, 'Y', 'TTime');
+  for lText in ['2024-03-31T00:30:00', '2024-03-31', '2024-02-29'] do
+  begin
+    lTemplate.SetData('v', lText);
+    AssertRendersAs(lTemplate, 'Y', 'ISO string ' + lText);
+  end;
+  // a day that does not exist, a month 13, an empty string, a number, a string of digits
+  for lText in ['2024-02-30', '2023-02-29', '2024-02-30T10:00:00', '2024-13-01', '', '12345678901', 'not a date'] do
+  begin
+    lTemplate.SetData('v', lText);
+    AssertRendersAs(lTemplate, 'n', 'not a date: "' + lText + '"');
+  end;
+  lTemplate.SetData('v', 42);
+  AssertRendersAs(lTemplate, 'n', 'integer');
+  // an ISO string without a zone keeps its day: no shift through UTC
+  lTemplate := CompileStr('{{:d|datetostr,"yyyy-mm-dd"}}');
+  lTemplate.SetData('d', '2024-03-31T00:30:00');
+  AssertRendersAs(lTemplate, '2024-03-31', 'ISO string without a zone keeps its day');
+  WriteLn('TestIsDateTimeValues'.PadRight(45) + ' : OK');
+end;
+
 procedure TestFormLibraries;
 // 1.2: lib\forms_html.tpro and lib\forms_bootstrap5.tpro: same macros and parameters (the contract), different markup
 const
@@ -2623,6 +2929,7 @@ const
 var
   lModel: TDictionary<string, TValue>;
   lErrors, lDSErrors: TDictionary<string, string>;
+  lHx: TDictionary<string, string>; // attrs: a map from the code, written by xmlattr
   lCountries: TObjectList<TDataItem>;
   lColors: TList<string>;
   lSizes: TJDOJsonArray;
@@ -2658,7 +2965,7 @@ var
     lTemplate.SetData('sizes', lSizes);
     lTemplate.SetData('obj', lObj);
     lTemplate.SetData('ds', lDS);
-    lTemplate.SetData('hx', 'hx-post="/x"');
+    lTemplate.SetData('hx', lHx);
     Result := lTemplate.Render;
   end;
 
@@ -2681,7 +2988,7 @@ var
       'Go</button>', 'Submit</button>',
       // auto on an object
       'for="CustomerName"', '>Customer name<', '>Vat number<', 'name="CustomerName" value="ACME"', 'name="Age" value="42"',
-      'type="number"', 'name="Price" value="1.5"', 'step=any', 'type="date"', 'name="BirthDate" value="2024-08-20"',
+      'type="number"', 'name="Price" value="1.5"', 'step="any"', 'type="date"', 'name="BirthDate" value="2024-08-20"',
       'type="datetime-local"', 'name="CreatedAt" value="2024-08-20T10:20"', 'type="time"', 'name="StartTime" value="09:30"',
       'name="Active" value="true" checked', 'name="NoNick" value=""', 'name="Code" value="ACME" readonly',
       '<input type="hidden" id="Age" name="Age" value="42">', 'name="CustomerName" value="ACME" required',
@@ -2698,6 +3005,8 @@ var
   lHtml, lBS: string;
 begin
   lModel := TDictionary<string, TValue>.Create;
+  lHx := TDictionary<string, string>.Create;
+  lHx.Add('hx-post', '/x');
   lErrors := TDictionary<string, string>.Create;
   lDSErrors := TDictionary<string, string>.Create;
   lCountries := TObjectList<TDataItem>.Create(True);
@@ -2758,6 +3067,7 @@ begin
     lColors.Free;
     lCountries.Free;
     lDSErrors.Free;
+    lHx.Free;
     lErrors.Free;
     lModel.Free;
   end;
@@ -3182,6 +3492,9 @@ end;
 
 begin
   ReportMemoryLeaksOnShutdown := True;
+  // the expected outputs were written with Italian settings (day and month names, separators of the
+  // filters that follow the process FormatSettings): the same results on any machine
+  FormatSettings := TFormatSettings.Create('it-IT');
   try
     TDirectory.CreateDirectory('output');
     WriteLn('   |----------------------------------|');
@@ -3244,6 +3557,12 @@ begin
       RunRegressionTest('TestContainsFilters', TestContainsFilters);
       RunRegressionTest('TestListOfSimpleValues', TestListOfSimpleValues);
       RunRegressionTest('TestFormLibraries', TestFormLibraries);
+      RunRegressionTest('TestMapLiteralAndXmlAttrErrors', TestMapLiteralAndXmlAttrErrors);
+      RunRegressionTest('TestXmlAttrMapsAndFormDates', TestXmlAttrMapsAndFormDates);
+      RunRegressionTest('TestMapLiteralInLoop', TestMapLiteralInLoop);
+      RunRegressionTest('TestISOStringWithZoneIsShownInLocalTime', TestISOStringWithZoneIsShownInLocalTime);
+      RunRegressionTest('TestMapLiteralLifecycle', TestMapLiteralLifecycle);
+      RunRegressionTest('TestIsDateTimeValues', TestIsDateTimeValues);
       RunRegressionTest('TestExpressionOutputUsesTemplateFormatSettings', TestExpressionOutputUsesTemplateFormatSettings);
       RunRegressionTest('TestMacroArgumentsWithFilters', TestMacroArgumentsWithFilters);
       RunRegressionTest('TestDataSetFieldTypes', TestDataSetFieldTypes);

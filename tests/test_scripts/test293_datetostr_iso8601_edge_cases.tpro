@@ -5,8 +5,8 @@ Test 1: Date only (no time)
 Test 2: ISO with milliseconds and timezone
 {{:iso8601_with_tz|datetostr,"yyyy-mm-dd"}}
 ---
-Test 3: ISO with UTC marker (Z)
-{{:iso8601_utc|datetimetostr,"dd/mm/yyyy hh:nn:ss"}}
+Test 3: ISO with UTC marker (Z), the date (the time is local: TestISOStringWithZoneIsShownInLocalTime)
+{{:iso8601_utc|datetimetostr,"dd/mm/yyyy"}}
 ---
 Test 4: ISO without timezone
 {{:iso8601_no_tz|datetimetostr,"yyyy-mm-dd hh:nn"}}

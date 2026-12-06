@@ -1,0 +1,12 @@
+{{set hx := {"hx-get": "/people", "hx-trigger": "input changed delay:300ms, search", "data-n": 3, "data-f": 1.5, "novalidate": true, "hidden": false, "skip": null}}}
+<input{{:hx|xmlattr}}>
+{{set multi := {
+  "hx-post": obj.Prop1,
+  "data-int": obj.PropInt,
+  "data-missing": nothing,
+  "title": "<b>&'x'</b>"
+}}}
+<div{{:multi|xmlattr}}></div>
+{{set empty := {}}}
+<p{{:empty|xmlattr}}{{:nothing|xmlattr}}>{{:multi.title}}</p>
+{{for i in range(2)}}{{set row := {"data-i": i}}}<li{{:row|xmlattr}}></li>{{endfor}}

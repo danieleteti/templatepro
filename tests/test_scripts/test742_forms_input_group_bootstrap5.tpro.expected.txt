@@ -1,0 +1,46 @@
+﻿<div class="mb-3 search">
+<label for="Prop1" class="form-label visually-hidden">Search</label>
+<div class="input-group">
+<span class="input-group-text"><svg class='icon' aria-hidden='true'><use href='#i-search'/></svg></span>
+<input type="search" class="form-control" id="Prop1" name="Prop1" value="value1.1" hx-get="/people" autocomplete="off">
+</div>
+</div>
+<div class="mb-3">
+<label for="PropInt" class="form-label">Amount</label>
+<div class="input-group">
+<input type="number" class="form-control" id="PropInt" name="PropInt" value="1">
+<span class="input-group-text">EUR</span>
+</div>
+</div>
+<div class="mb-3">
+<div class="input-group">
+<span class="input-group-text">@</span>
+<input type="text" class="form-control" id="Prop2" name="Prop2" value="value2.1">
+<span class="input-group-text">.com</span>
+</div>
+</div>
+<div class="mb-3">
+<label for="Prop1" class="form-label">Name</label>
+<div class="input-group has-validation">
+<span class="input-group-text">#</span>
+<input type="text" class="form-control is-invalid" id="Prop1" name="Prop1" value="value1.1">
+<div class="invalid-feedback">value1.1</div>
+</div>
+</div>
+<div class="mb-3">
+<label for="Prop1" class="form-label">Plain</label>
+<input type="text" class="form-control is-invalid" id="Prop1" name="Prop1" value="value1.1">
+<div class="invalid-feedback">value1.1</div>
+</div>
+<div class="mb-3">
+<label for="Prop1" class="form-label">Posted date</label>
+<input type="date" class="form-control" id="Prop1" name="Prop1" value="value1.1">
+</div>
+<div class="mb-3">
+<label for="Prop1" class="form-label">Posted time</label>
+<input type="time" class="form-control" id="Prop1" name="Prop1" value="value1.1">
+</div>
+<div class="mb-3">
+<label for="Prop1" class="form-label">Posted datetime</label>
+<input type="datetime-local" class="form-control" id="Prop1" name="Prop1" value="value1.1">
+</div>

@@ -1,0 +1,38 @@
+﻿<p class="search">
+<label for="Prop1" class="visually-hidden">Search</label>
+<svg class='icon' aria-hidden='true'><use href='#i-search'/></svg>
+<input type="search" id="Prop1" name="Prop1" value="value1.1" hx-get="/people" autocomplete="off">
+</p>
+<p>
+<label for="PropInt">Amount</label>
+<input type="number" id="PropInt" name="PropInt" value="1">
+EUR
+</p>
+<p>
+@
+<input type="text" id="Prop2" name="Prop2" value="value2.1">
+.com
+</p>
+<p>
+<label for="Prop1">Name</label>
+#
+<input type="text" id="Prop1" name="Prop1" value="value1.1" aria-invalid="true" aria-describedby="Prop1-error">
+<small id="Prop1-error">value1.1</small>
+</p>
+<p>
+<label for="Prop1">Plain</label>
+<input type="text" id="Prop1" name="Prop1" value="value1.1" aria-invalid="true" aria-describedby="Prop1-error">
+<small id="Prop1-error">value1.1</small>
+</p>
+<p>
+<label for="Prop1">Posted date</label>
+<input type="date" id="Prop1" name="Prop1" value="value1.1">
+</p>
+<p>
+<label for="Prop1">Posted time</label>
+<input type="time" id="Prop1" name="Prop1" value="value1.1">
+</p>
+<p>
+<label for="Prop1">Posted datetime</label>
+<input type="datetime-local" id="Prop1" name="Prop1" value="value1.1">
+</p>
