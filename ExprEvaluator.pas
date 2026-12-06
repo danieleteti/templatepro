@@ -91,7 +91,7 @@ type
     function ParseIfExpression: Variant;
     function ParseIfExpressionInner: Variant;
     function StrAsNumber(const Value: Variant): Variant;
-    procedure CoerceForCompare(var Left, Right: Variant);
+    procedure CoerceForCompare(var Left, Right: Variant; const AOrdering: Boolean);
     function ParseLogical: Variant;
     function ParseRelational: Variant;
     function ParseAdditive: Variant;
@@ -1021,7 +1021,7 @@ begin
     begin
       // This is a unary minus on an expression, parse the expression and negate it
       if not FSkipEvaluation then
-        Result := -ParsePrimary
+        Result := -StrAsNumber(ParsePrimary) // "1.10" held as text: read with a dot, whatever the locale
       else
       begin
         ParsePrimary;  // Parse but discard
@@ -1228,7 +1228,7 @@ begin
     begin
       NextChar;
       Right := ParseAdditive;
-      CoerceForCompare(Left, Right);
+      CoerceForCompare(Left, Right, False);
       if not FSkipEvaluation then
         Result := Left = Right
       else
@@ -1241,7 +1241,7 @@ begin
       begin
         NextChar;
         Right := ParseAdditive;
-        CoerceForCompare(Left, Right);
+        CoerceForCompare(Left, Right, False);
         if not FSkipEvaluation then
           Result := Left <> Right
         else
@@ -1251,7 +1251,7 @@ begin
       begin
         NextChar;
         Right := ParseAdditive;
-        CoerceForCompare(Left, Right);
+        CoerceForCompare(Left, Right, True);
         if not FSkipEvaluation then
           Result := Left <= Right
         else
@@ -1260,7 +1260,7 @@ begin
       else
       begin
         Right := ParseAdditive;
-        CoerceForCompare(Left, Right);
+        CoerceForCompare(Left, Right, True);
         if not FSkipEvaluation then
           Result := Left < Right
         else
@@ -1274,7 +1274,7 @@ begin
       begin
         NextChar;
         Right := ParseAdditive;
-        CoerceForCompare(Left, Right);
+        CoerceForCompare(Left, Right, True);
         if not FSkipEvaluation then
           Result := Left >= Right
         else
@@ -1283,7 +1283,7 @@ begin
       else
       begin
         Right := ParseAdditive;
-        CoerceForCompare(Left, Right);
+        CoerceForCompare(Left, Right, True);
         if not FSkipEvaluation then
           Result := Left > Right
         else
@@ -1454,15 +1454,19 @@ begin
     Result := lFloat;
 end;
 
-procedure TExprEvaluator.CoerceForCompare(var Left, Right: Variant);
+procedure TExprEvaluator.CoerceForCompare(var Left, Right: Variant; const AOrdering: Boolean);
 begin
   if FSkipEvaluation or (VarIsStr(Left) = VarIsStr(Right)) then
     Exit;
-  // A number against text: compare as numbers if the text is one, otherwise as text
+  // A number against text: compare as numbers if the text is one. Otherwise = and <> compare
+  // as text (they are simply different), while < <= > >= raise: "abc" > 18 has no answer,
+  // and a condition must not silently become true on bad input
   Left := StrAsNumber(Left);
   Right := StrAsNumber(Right);
   if VarIsStr(Left) or VarIsStr(Right) then
   begin
+    if AOrdering then
+      raise Exception.Create('Cannot compare text with a number using < <= > >=');
     Left := VariantToString(Left);
     Right := VariantToString(Right);
   end;
